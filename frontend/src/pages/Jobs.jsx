@@ -63,6 +63,15 @@ function Jobs() {
               </div>
 
               <p className="text-lg text-gray-600 font-medium">{job.company}</p>
+              <div className="mt-4">
+                <h3 className="font-semibold text-gray-800 mb-2">
+                  Job Description
+                </h3>
+
+                <p className="text-gray-600 text-sm leading-relaxed whitespace-pre-line">
+                  {job.description || "No description available."}
+                </p>
+              </div>
 
               <div className="mt-5 space-y-3">
                 <p className="flex items-center gap-2 text-gray-700">
