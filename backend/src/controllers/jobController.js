@@ -148,6 +148,41 @@ const getApplicants = async (req, res) => {
     });
   }
 };
+
+// Delete Job
+const deleteJob = async (req, res) => {
+  try {
+    const job = await Job.findById(req.params.id);
+
+    if (!job) {
+      return res.status(404).json({
+        success: false,
+        message: "Job not found",
+      });
+    }
+
+    // Only the recruiter who created the job can delete it
+    if (job.recruiterId?.toString() !== req.user.id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete this job",
+      });
+    }
+
+    await job.deleteOne();
+
+    return res.status(200).json({
+      success: true,
+      message: "Job deleted successfully",
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
 module.exports = {
   createJob,
   getJobs,
@@ -155,4 +190,5 @@ module.exports = {
   getMyApplications,
   getRecruiterJobs,
   getApplicants,
+  deleteJob,
 };
