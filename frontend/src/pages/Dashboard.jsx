@@ -170,9 +170,108 @@ function Dashboard() {
             </Link>
           </div>
         </section>
+        <footer className="relative left-1/2 mt-16 mb-0 w-screen -translate-x-1/2 rounded-t-3xl bg-slate-950 text-slate-300">
+          {" "}
+          <div className="w-full px-8 py-14 sm:px-12 lg:px-20">
+            <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
+              {/* Developer Information */}
+              <div>
+                <h2 className="text-3xl font-bold tracking-tight text-white">
+                  Pawan Kumar<span className="text-indigo-500">.</span>
+                </h2>
+
+                <p className="mt-5 max-w-md text-sm leading-7 text-slate-400">
+                  Backend Developer | Python | Django | Flask | REST APIs |
+                  MongoDB | MERN Full Stack
+                </p>
+
+                <p className="mt-4 max-w-md text-sm leading-7 text-slate-500">
+                  Passionate about building scalable applications and solving
+                  real-world problems through technology.
+                </p>
+              </div>
+
+              {/* Social Links */}
+              <div>
+                <h3 className="mb-6 text-lg font-semibold text-white">
+                  Connect With Me
+                </h3>
+
+                <div className="flex flex-col gap-4 text-sm">
+                  <a
+                    href="https://github.com/PawanKumaCode"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-fit transition hover:translate-x-1 hover:text-indigo-400"
+                  >
+                    GitHub →
+                  </a>
+
+                  <a
+                    href="https://www.linkedin.com/in/pawankumardev01/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-fit transition hover:translate-x-1 hover:text-indigo-400"
+                  >
+                    LinkedIn →
+                  </a>
+
+                  <a
+                    href="https://leetcode.com/u/pawankumacode/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-fit transition hover:translate-x-1 hover:text-indigo-400"
+                  >
+                    LeetCode →
+                  </a>
+
+                  <a
+                    href="https://www.hackerrank.com/profile/pavank12500"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-fit transition hover:translate-x-1 hover:text-indigo-400"
+                  >
+                    HackerRank →
+                  </a>
+                </div>
+              </div>
+
+              {/* Project Information */}
+              <div>
+                <h3 className="mb-6 text-lg font-semibold text-white">
+                  About This Project
+                </h3>
+
+                <p className="max-w-md text-sm leading-7 text-slate-400">
+                  Cloud-Based Job Portal connects job seekers with recruiters
+                  through job listings, applications, and resume management.
+                </p>
+
+                <div className="mt-5 inline-block rounded-full border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-xs font-medium text-indigo-300">
+                  MERN Stack · AWS Cloud Deployment
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Section */}
+            <div className="mt-14 border-t border-slate-800 pt-7">
+              <div className="flex flex-col items-center justify-between gap-4 text-center md:flex-row">
+                <p className="text-sm text-slate-500">
+                  © {new Date().getFullYear()} Pawan Kumar. All Rights Reserved.
+                </p>
+
+                <p className="text-sm text-slate-500">
+                  Designed & Developed by
+                  <span className="ml-1 font-semibold text-indigo-400">
+                    Pawan Kumar
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+        </footer>
       </div>
     </main>
   );
 }
-
 export default Dashboard;

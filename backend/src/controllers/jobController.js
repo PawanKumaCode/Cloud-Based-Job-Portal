@@ -1,4 +1,5 @@
 const Job = require("../models/job");
+const mongoose = require("mongoose");
 const Application = require("../models/application");
 const Resume = require("../models/resume");
 // Create Job
@@ -118,17 +119,51 @@ const getApplicants = async (req, res) => {
   try {
     const { jobId } = req.params;
 
-    const applications = await Application.find({
-      jobId,
-    })
+    // Validate MongoDB Job ID
+    if (!mongoose.Types.ObjectId.isValid(jobId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Job ID",
+      });
+    }
+
+    // Find the requested job
+    const job = await Job.findById(jobId).select("title company recruiterId");
+
+    if (!job) {
+      return res.status(404).json({
+        success: false,
+        message: "Job not found",
+      });
+    }
+
+    // Verify that this job belongs to the logged-in recruiter
+    if (job.recruiterId?.toString() !== req.user.id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to view these applicants",
+      });
+    }
+
+    // Find all applications for this job
+    const applications = await Application.find({ jobId })
+      .sort({ createdAt: -1 })
       .populate("userId", "name email")
       .populate("jobId", "title company");
 
+    // Attach resume information to each applicant
     const applicantsWithResume = await Promise.all(
       applications.map(async (application) => {
+        if (!application.userId?._id) {
+          return {
+            application,
+            resume: null,
+          };
+        }
+
         const resume = await Resume.findOne({
           userId: application.userId._id,
-        });
+        }).select("fileName createdAt");
 
         return {
           application,
@@ -137,12 +172,17 @@ const getApplicants = async (req, res) => {
       }),
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
+      job: {
+        _id: job._id,
+        title: job.title,
+        company: job.company,
+      },
       applicants: applicantsWithResume,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
