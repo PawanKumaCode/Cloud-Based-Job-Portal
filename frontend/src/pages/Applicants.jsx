@@ -11,6 +11,7 @@ function Applicants() {
 
   const [error, setError] = useState("");
   const [applicantError, setApplicantError] = useState("");
+  const [resumeAction, setResumeAction] = useState("");
 
   const fetchJobs = useCallback(async () => {
     try {
@@ -63,6 +64,102 @@ function Applicants() {
       );
     } finally {
       setApplicantsLoading(false);
+    }
+  };
+
+  // Extract error message from a failed file response
+  const getResumeError = async (err) => {
+    const data = err.response?.data;
+
+    if (data instanceof Blob) {
+      try {
+        const errorData = JSON.parse(await data.text());
+        return errorData.message || "Unable to access resume.";
+      } catch {
+        return "Unable to access resume.";
+      }
+    }
+
+    return data?.message || "Unable to access resume.";
+  };
+
+  // View Applicant Resume
+  const handleViewResume = async (resume) => {
+    if (!selectedJobId || !resume?._id) return;
+
+    // Open a blank tab immediately to avoid browser popup blocking
+    const newTab = window.open("", "_blank");
+
+    if (!newTab) {
+      alert("Please allow pop-ups to view the resume.");
+      return;
+    }
+
+    try {
+      setResumeAction(`${resume._id}-view`);
+
+      const token = localStorage.getItem("token");
+
+      const response = await API.get(
+        `/resume/${selectedJobId}/${resume._id}/view`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          responseType: "blob",
+        },
+      );
+
+      const fileURL = window.URL.createObjectURL(response.data);
+
+      newTab.location.href = fileURL;
+
+      // Release browser memory after the PDF has had time to load
+      setTimeout(() => {
+        window.URL.revokeObjectURL(fileURL);
+      }, 60000);
+    } catch (err) {
+      newTab.close();
+      alert(await getResumeError(err));
+    } finally {
+      setResumeAction("");
+    }
+  };
+
+  // Download Applicant Resume
+  const handleDownloadResume = async (resume) => {
+    if (!selectedJobId || !resume?._id) return;
+
+    try {
+      setResumeAction(`${resume._id}-download`);
+
+      const token = localStorage.getItem("token");
+
+      const response = await API.get(
+        `/resume/${selectedJobId}/${resume._id}/download`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          responseType: "blob",
+        },
+      );
+
+      const fileURL = window.URL.createObjectURL(response.data);
+
+      const link = document.createElement("a");
+      link.href = fileURL;
+      link.download = resume.fileName || "resume.pdf";
+
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      window.URL.revokeObjectURL(fileURL);
+    } catch (err) {
+      alert(await getResumeError(err));
+    } finally {
+      setResumeAction("");
     }
   };
 
@@ -258,6 +355,31 @@ function Applicants() {
                           </span>
                         </p>
                       </div>
+
+                      {/* Resume Actions */}
+                      {resume?._id && (
+                        <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-5">
+                          <button
+                            onClick={() => handleViewResume(resume)}
+                            disabled={resumeAction !== ""}
+                            className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {resumeAction === `${resume._id}-view`
+                              ? "Opening..."
+                              : "View Resume"}
+                          </button>
+
+                          <button
+                            onClick={() => handleDownloadResume(resume)}
+                            disabled={resumeAction !== ""}
+                            className="rounded-lg border border-indigo-600 px-5 py-2.5 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            {resumeAction === `${resume._id}-download`
+                              ? "Downloading..."
+                              : "Download Resume"}
+                          </button>
+                        </div>
+                      )}
                     </article>
                   );
                 })}
@@ -265,95 +387,107 @@ function Applicants() {
             )}
           </section>
         )}
+
+        {/* Footer */}
         <footer className="mt-16 w-full rounded-t-3xl bg-slate-950 text-slate-300 shadow-2xl">
-  <div className="w-full px-8 py-14 sm:px-12 lg:px-20">
+          <div className="w-full px-8 py-14 sm:px-12 lg:px-20">
+            <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
+              {/* Developer Information */}
+              <div>
+                <h2 className="text-3xl font-bold tracking-tight text-white">
+                  Pawan Kumar<span className="text-indigo-500">.</span>
+                </h2>
 
-    <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
+                <p className="mt-5 max-w-md text-sm leading-7 text-slate-400">
+                  Backend Developer | Python | Django | Flask | REST APIs |
+                  MongoDB | MERN Full Stack
+                </p>
 
-      {/* Developer Information */}
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight text-white">
-          Pawan Kumar<span className="text-indigo-500">.</span>
-        </h2>
+                <p className="mt-4 max-w-md text-sm leading-7 text-slate-500">
+                  Passionate about building scalable applications and solving
+                  real-world problems through technology.
+                </p>
+              </div>
 
-        <p className="mt-5 max-w-md text-sm leading-7 text-slate-400">
-          Backend Developer | Python | Django | Flask | REST APIs |
-          MongoDB | MERN Full Stack
-        </p>
+              {/* Social Links */}
+              <div>
+                <h3 className="mb-6 text-lg font-semibold text-white">
+                  Connect With Me
+                </h3>
 
-        <p className="mt-4 max-w-md text-sm leading-7 text-slate-500">
-          Passionate about building scalable applications and solving
-          real-world problems through technology.
-        </p>
-      </div>
+                <div className="flex flex-col gap-4 text-sm">
+                  <a
+                    href="https://github.com/PawanKumaCode"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-fit transition hover:translate-x-1 hover:text-indigo-400"
+                  >
+                    GitHub →
+                  </a>
 
-      {/* Social Links */}
-      <div>
-        <h3 className="mb-6 text-lg font-semibold text-white">
-          Connect With Me
-        </h3>
+                  <a
+                    href="https://www.linkedin.com/in/pawankumardev01/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-fit transition hover:translate-x-1 hover:text-indigo-400"
+                  >
+                    LinkedIn →
+                  </a>
 
-        <div className="flex flex-col gap-4 text-sm">
-          <a href="https://github.com/PawanKumaCode" target="_blank" rel="noopener noreferrer"
-            className="w-fit transition hover:translate-x-1 hover:text-indigo-400">
-            GitHub →
-          </a>
+                  <a
+                    href="https://leetcode.com/u/pawankumacode/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-fit transition hover:translate-x-1 hover:text-indigo-400"
+                  >
+                    LeetCode →
+                  </a>
 
-          <a href="https://www.linkedin.com/in/pawankumardev01/" target="_blank" rel="noopener noreferrer"
-            className="w-fit transition hover:translate-x-1 hover:text-indigo-400">
-            LinkedIn →
-          </a>
+                  <a
+                    href="https://www.hackerrank.com/profile/pavank12500"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-fit transition hover:translate-x-1 hover:text-indigo-400"
+                  >
+                    HackerRank →
+                  </a>
+                </div>
+              </div>
 
-          <a href="https://leetcode.com/u/pawankumacode/" target="_blank" rel="noopener noreferrer"
-            className="w-fit transition hover:translate-x-1 hover:text-indigo-400">
-            LeetCode →
-          </a>
+              {/* Project Information */}
+              <div>
+                <h3 className="mb-6 text-lg font-semibold text-white">
+                  About This Project
+                </h3>
 
-          <a href="https://www.hackerrank.com/profile/pavank12500" target="_blank" rel="noopener noreferrer"
-            className="w-fit transition hover:translate-x-1 hover:text-indigo-400">
-            HackerRank →
-          </a>
-        </div>
-      </div>
+                <p className="max-w-md text-sm leading-7 text-slate-400">
+                  Cloud-Based Job Portal connects job seekers with recruiters
+                  through job listings, applications, and resume management.
+                </p>
 
-      {/* Project Information */}
-      <div>
-        <h3 className="mb-6 text-lg font-semibold text-white">
-          About This Project
-        </h3>
+                <div className="mt-5 inline-block rounded-full border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-xs font-medium text-indigo-300">
+                  MERN Stack · AWS Cloud Deployment
+                </div>
+              </div>
+            </div>
 
-        <p className="max-w-md text-sm leading-7 text-slate-400">
-          Cloud-Based Job Portal connects job seekers with recruiters
-          through job listings, applications, and resume management.
-        </p>
+            {/* Bottom Section */}
+            <div className="mt-14 border-t border-slate-800 pt-7">
+              <div className="flex flex-col items-center justify-between gap-4 text-center md:flex-row">
+                <p className="text-sm text-slate-500">
+                  © {new Date().getFullYear()} Pawan Kumar. All Rights Reserved.
+                </p>
 
-        <div className="mt-5 inline-block rounded-full border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-xs font-medium text-indigo-300">
-          MERN Stack · AWS Cloud Deployment
-        </div>
-      </div>
-
-    </div>
-
-    {/* Bottom Section */}
-    <div className="mt-14 border-t border-slate-800 pt-7">
-      <div className="flex flex-col items-center justify-between gap-4 text-center md:flex-row">
-
-        <p className="text-sm text-slate-500">
-          © {new Date().getFullYear()} Pawan Kumar. All Rights Reserved.
-        </p>
-
-        <p className="text-sm text-slate-500">
-          Designed & Developed by
-          <span className="ml-1 font-semibold text-indigo-400">
-            Pawan Kumar
-          </span>
-        </p>
-
-      </div>
-    </div>
-
-  </div>
-</footer>
+                <p className="text-sm text-slate-500">
+                  Designed & Developed by
+                  <span className="ml-1 font-semibold text-indigo-400">
+                    Pawan Kumar
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+        </footer>
       </div>
     </main>
   );
