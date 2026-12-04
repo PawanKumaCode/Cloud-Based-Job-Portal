@@ -12,10 +12,13 @@ import {
   FaClock,
   FaFilter,
   FaRedo,
+  FaCheck,
 } from "react-icons/fa";
 
 function Jobs() {
   const [jobs, setJobs] = useState([]);
+  const [appliedJobIds, setAppliedJobIds] = useState(new Set());
+
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("newest");
 
@@ -27,6 +30,7 @@ function Jobs() {
   const token = localStorage.getItem("token");
   const role = localStorage.getItem("role");
 
+  // Fetch all available jobs
   const fetchJobs = async () => {
     try {
       setLoading(true);
@@ -44,10 +48,50 @@ function Jobs() {
     }
   };
 
+  // Fetch previously submitted applications
+  const fetchMyApplications = async () => {
+    try {
+      const res = await API.get("/jobs/my-applications", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const applications = Array.isArray(res.data.applications)
+        ? res.data.applications
+        : [];
+
+      const appliedIds = applications
+        .map((application) => {
+          const job = application.jobId;
+
+          // Supports both populated and unpopulated job references
+          return typeof job === "object" && job !== null ? job._id : job;
+        })
+        .filter(Boolean)
+        .map(String);
+
+      setAppliedJobIds(new Set(appliedIds));
+    } catch (err) {
+      console.error("Unable to fetch application history:", err);
+
+      setFeedback({
+        type: "error",
+        message:
+          "Unable to load your application history. Please refresh the page.",
+      });
+    }
+  };
+
   useEffect(() => {
     fetchJobs();
+
+    if (token && role !== "recruiter") {
+      fetchMyApplications();
+    }
   }, []);
 
+  // Search and sorting
   const filteredJobs = useMemo(() => {
     const query = search.trim().toLowerCase();
 
@@ -111,6 +155,7 @@ function Jobs() {
     });
   };
 
+  // Apply for a job
   const applyJob = async (jobId) => {
     if (!token) {
       setFeedback({
@@ -128,6 +173,10 @@ function Jobs() {
       return;
     }
 
+    if (appliedJobIds.has(String(jobId))) {
+      return;
+    }
+
     try {
       setApplyingId(jobId);
       setFeedback(null);
@@ -141,6 +190,13 @@ function Jobs() {
           },
         },
       );
+
+      // Update the button immediately
+      setAppliedJobIds((previousIds) => {
+        const updatedIds = new Set(previousIds);
+        updatedIds.add(String(jobId));
+        return updatedIds;
+      });
 
       setFeedback({
         type: "success",
@@ -280,102 +336,111 @@ function Jobs() {
 
         {!loading && !error && filteredJobs.length > 0 && (
           <section className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-            {filteredJobs.map((job) => (
-              <article
-                key={job._id}
-                className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-indigo-200 hover:shadow-xl hover:shadow-slate-200/70"
-              >
-                {/* Job Header */}
+            {filteredJobs.map((job) => {
+              const alreadyApplied = appliedJobIds.has(String(job._id));
 
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-                    <FaBriefcase className="text-xl" />
+              return (
+                <article
+                  key={job._id}
+                  className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:border-indigo-200 hover:shadow-xl hover:shadow-slate-200/70"
+                >
+                  {/* Job Header */}
+
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                      <FaBriefcase className="text-xl" />
+                    </div>
+
+                    <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                      Open Position
+                    </span>
                   </div>
 
-                  <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-                    Open Position
-                  </span>
-                </div>
+                  {/* Job Details */}
 
-                {/* Job Details */}
+                  <div className="mt-5">
+                    <h2 className="text-xl font-bold leading-snug text-slate-900">
+                      {job.title}
+                    </h2>
 
-                <div className="mt-5">
-                  <h2 className="text-xl font-bold leading-snug text-slate-900">
-                    {job.title}
-                  </h2>
-
-                  <div className="mt-2 flex items-center gap-2 text-sm font-medium text-slate-500">
-                    <FaBuilding className="text-indigo-500" />
-                    {job.company}
-                  </div>
-                </div>
-
-                {/* Description */}
-
-                <div className="mt-5 flex-1">
-                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Job Description
-                  </h3>
-
-                  <p className="max-h-32 overflow-hidden whitespace-pre-line text-sm leading-7 text-slate-600">
-                    {job.description || "No description available."}
-                  </p>
-                </div>
-
-                {/* Job Information */}
-
-                <div className="mt-5 space-y-3 border-t border-slate-100 pt-5">
-                  <div className="flex items-center gap-3 text-sm text-slate-600">
-                    <FaMapMarkerAlt className="shrink-0 text-rose-500" />
-
-                    <span>{job.location}</span>
+                    <div className="mt-2 flex items-center gap-2 text-sm font-medium text-slate-500">
+                      <FaBuilding className="text-indigo-500" />
+                      {job.company}
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-3 text-sm font-semibold text-slate-800">
-                    <FaMoneyBillWave className="shrink-0 text-emerald-600" />
+                  {/* Description */}
 
-                    <span>{formatSalary(job.salary)}</span>
+                  <div className="mt-5 flex-1">
+                    <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Job Description
+                    </h3>
+
+                    <p className="max-h-32 overflow-hidden whitespace-pre-line text-sm leading-7 text-slate-600">
+                      {job.description || "No description available."}
+                    </p>
                   </div>
 
-                  <div className="flex items-center gap-3 text-xs text-slate-400">
-                    <FaClock />
+                  {/* Job Information */}
 
-                    <span>Posted {formatDate(job.createdAt)}</span>
+                  <div className="mt-5 space-y-3 border-t border-slate-100 pt-5">
+                    <div className="flex items-center gap-3 text-sm text-slate-600">
+                      <FaMapMarkerAlt className="shrink-0 text-rose-500" />
+                      <span>{job.location}</span>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-sm font-semibold text-slate-800">
+                      <FaMoneyBillWave className="shrink-0 text-emerald-600" />
+                      <span>{formatSalary(job.salary)}</span>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-xs text-slate-400">
+                      <FaClock />
+                      <span>Posted {formatDate(job.createdAt)}</span>
+                    </div>
                   </div>
-                </div>
 
-                {/* Apply Button */}
+                  {/* Apply Button */}
 
-                <div className="mt-6">
-                  {role === "recruiter" ? (
-                    <button
-                      disabled
-                      className="w-full rounded-xl bg-slate-100 py-3.5 text-sm font-semibold text-slate-400"
-                    >
-                      Recruiter Account
-                    </button>
-                  ) : !token ? (
-                    <Link
-                      to="/"
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
-                    >
-                      Sign In to Apply
-                      <FaArrowRight />
-                    </Link>
-                  ) : (
-                    <button
-                      onClick={() => applyJob(job._id)}
-                      disabled={applyingId === job._id}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {applyingId === job._id ? "Submitting..." : "Apply Now"}
+                  <div className="mt-6">
+                    {role === "recruiter" ? (
+                      <button
+                        disabled
+                        className="w-full rounded-xl bg-slate-100 py-3.5 text-sm font-semibold text-slate-400"
+                      >
+                        Recruiter Account
+                      </button>
+                    ) : !token ? (
+                      <Link
+                        to="/"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 text-sm font-semibold text-white transition hover:bg-indigo-700"
+                      >
+                        Sign In to Apply
+                        <FaArrowRight />
+                      </Link>
+                    ) : alreadyApplied ? (
+                      <button
+                        disabled
+                        className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 py-3.5 text-sm font-semibold text-emerald-700"
+                      >
+                        <FaCheck />
+                        Applied
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => applyJob(job._id)}
+                        disabled={applyingId === job._id}
+                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {applyingId === job._id ? "Submitting..." : "Apply Now"}
 
-                      {applyingId !== job._id && <FaArrowRight />}
-                    </button>
-                  )}
-                </div>
-              </article>
-            ))}
+                        {applyingId !== job._id && <FaArrowRight />}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </section>
         )}
 

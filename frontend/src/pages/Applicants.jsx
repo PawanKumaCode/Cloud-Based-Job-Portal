@@ -13,6 +13,11 @@ function Applicants() {
   const [applicantError, setApplicantError] = useState("");
   const [resumeAction, setResumeAction] = useState("");
 
+  // Application status states
+  const [statusDrafts, setStatusDrafts] = useState({});
+  const [statusSavingId, setStatusSavingId] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+
   const fetchJobs = useCallback(async () => {
     try {
       setLoading(true);
@@ -45,6 +50,8 @@ function Applicants() {
       setSelectedJobId(job._id);
       setApplicants([]);
       setApplicantError("");
+      setStatusMessage("");
+      setStatusDrafts({});
       setApplicantsLoading(true);
 
       const token = localStorage.getItem("token");
@@ -64,6 +71,73 @@ function Applicants() {
       );
     } finally {
       setApplicantsLoading(false);
+    }
+  };
+
+  // Update Application Status
+  const handleStatusChange = (applicationId, status) => {
+    setStatusDrafts((previous) => ({
+      ...previous,
+      [applicationId]: status,
+    }));
+
+    setStatusMessage("");
+  };
+
+  const updateApplicationStatus = async (application) => {
+    const applicationId = application._id;
+    const newStatus = statusDrafts[applicationId];
+
+    if (!newStatus || newStatus === application.status) {
+      return;
+    }
+
+    try {
+      setStatusSavingId(applicationId);
+      setStatusMessage("");
+      setApplicantError("");
+
+      const token = localStorage.getItem("token");
+
+      const res = await API.patch(
+        `/jobs/applications/${applicationId}/status`,
+        {
+          status: newStatus,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      // Update the applicant list without reloading the page
+      setApplicants((previous) =>
+        previous.map((item) =>
+          item.application?._id === applicationId
+            ? {
+                ...item,
+                application: {
+                  ...item.application,
+                  status: res.data.application.status,
+                },
+              }
+            : item,
+        ),
+      );
+
+      setStatusDrafts((previous) => ({
+        ...previous,
+        [applicationId]: res.data.application.status,
+      }));
+
+      setStatusMessage("Application status updated successfully.");
+    } catch (err) {
+      setApplicantError(
+        err.response?.data?.message || "Unable to update application status.",
+      );
+    } finally {
+      setStatusSavingId("");
     }
   };
 
@@ -87,7 +161,6 @@ function Applicants() {
   const handleViewResume = async (resume) => {
     if (!selectedJobId || !resume?._id) return;
 
-    // Open a blank tab immediately to avoid browser popup blocking
     const newTab = window.open("", "_blank");
 
     if (!newTab) {
@@ -114,7 +187,6 @@ function Applicants() {
 
       newTab.location.href = fileURL;
 
-      // Release browser memory after the PDF has had time to load
       setTimeout(() => {
         window.URL.revokeObjectURL(fileURL);
       }, 60000);
@@ -155,7 +227,9 @@ function Applicants() {
       link.click();
       document.body.removeChild(link);
 
-      window.URL.revokeObjectURL(fileURL);
+      setTimeout(() => {
+        window.URL.revokeObjectURL(fileURL);
+      }, 1000);
     } catch (err) {
       alert(await getResumeError(err));
     } finally {
@@ -175,6 +249,25 @@ function Applicants() {
     });
   };
 
+  const getStatusStyle = (status) => {
+    switch (status) {
+      case "Accepted":
+        return "bg-green-100 text-green-700";
+
+      case "Shortlisted":
+        return "bg-blue-100 text-blue-700";
+
+      case "Under Review":
+        return "bg-purple-100 text-purple-700";
+
+      case "Rejected":
+        return "bg-red-100 text-red-700";
+
+      default:
+        return "bg-amber-100 text-amber-700";
+    }
+  };
+
   return (
     <main className="min-h-screen bg-slate-50 px-5 py-10 sm:px-8">
       <div className="mx-auto max-w-7xl">
@@ -189,7 +282,7 @@ function Applicants() {
           </h1>
 
           <p className="mt-3 text-slate-500">
-            Select one of your published jobs to view its applicants.
+            Select one of your published jobs to view and manage its applicants.
           </p>
         </section>
 
@@ -285,8 +378,14 @@ function Applicants() {
             )}
 
             {!applicantsLoading && applicantError && (
-              <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">
+              <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">
                 {applicantError}
+              </div>
+            )}
+
+            {!applicantsLoading && statusMessage && (
+              <div className="mb-5 rounded-xl border border-green-200 bg-green-50 p-4 text-green-700">
+                {statusMessage}
               </div>
             )}
 
@@ -316,6 +415,13 @@ function Applicants() {
                   const applicant = application?.userId;
                   const resume = item.resume;
 
+                  const currentStatus = application.status || "Pending";
+
+                  const selectedStatus =
+                    statusDrafts[application._id] ?? currentStatus;
+
+                  const statusChanged = selectedStatus !== currentStatus;
+
                   return (
                     <article
                       key={application._id}
@@ -333,15 +439,9 @@ function Applicants() {
                         </div>
 
                         <span
-                          className={`w-fit rounded-full px-4 py-2 text-xs font-semibold ${
-                            application.status === "Accepted"
-                              ? "bg-green-100 text-green-700"
-                              : application.status === "Rejected"
-                                ? "bg-red-100 text-red-700"
-                                : "bg-amber-100 text-amber-700"
-                          }`}
+                          className={`w-fit rounded-full px-4 py-2 text-xs font-semibold ${getStatusStyle(currentStatus)}`}
                         >
-                          {application.status || "Pending"}
+                          {currentStatus}
                         </span>
                       </div>
 
@@ -354,6 +454,43 @@ function Applicants() {
                             {resume?.fileName || "Not uploaded"}
                           </span>
                         </p>
+                      </div>
+
+                      {/* Application Status Management */}
+                      <div className="mt-5 border-t border-slate-100 pt-5">
+                        <h4 className="mb-3 text-sm font-bold text-slate-800">
+                          Update Application Status
+                        </h4>
+
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                          <select
+                            value={selectedStatus}
+                            onChange={(e) =>
+                              handleStatusChange(
+                                application._id,
+                                e.target.value,
+                              )
+                            }
+                            disabled={statusSavingId !== ""}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-700 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 sm:w-64"
+                          >
+                            <option value="Pending">Pending</option>
+                            <option value="Under Review">Under Review</option>
+                            <option value="Shortlisted">Shortlisted</option>
+                            <option value="Accepted">Accepted</option>
+                            <option value="Rejected">Rejected</option>
+                          </select>
+
+                          <button
+                            onClick={() => updateApplicationStatus(application)}
+                            disabled={!statusChanged || statusSavingId !== ""}
+                            className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {statusSavingId === application._id
+                              ? "Saving..."
+                              : "Save Status"}
+                          </button>
+                        </div>
                       </div>
 
                       {/* Resume Actions */}

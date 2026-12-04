@@ -2,6 +2,7 @@ const Job = require("../models/job");
 const mongoose = require("mongoose");
 const Application = require("../models/application");
 const Resume = require("../models/resume");
+
 // Create Job
 const createJob = async (req, res) => {
   try {
@@ -46,6 +47,7 @@ const getJobs = async (req, res) => {
   }
 };
 
+// Apply for Job
 const applyJob = async (req, res) => {
   try {
     const { jobId } = req.body;
@@ -79,6 +81,8 @@ const applyJob = async (req, res) => {
     });
   }
 };
+
+// Get My Applications
 const getMyApplications = async (req, res) => {
   try {
     const applications = await Application.find({
@@ -96,6 +100,8 @@ const getMyApplications = async (req, res) => {
     });
   }
 };
+
+// Get Recruiter's Jobs
 const getRecruiterJobs = async (req, res) => {
   try {
     const jobs = await Job.find({
@@ -113,13 +119,12 @@ const getRecruiterJobs = async (req, res) => {
     });
   }
 };
-const resume = require("../models/resume");
 
+// Get Applicants for a Job
 const getApplicants = async (req, res) => {
   try {
     const { jobId } = req.params;
 
-    // Validate MongoDB Job ID
     if (!mongoose.Types.ObjectId.isValid(jobId)) {
       return res.status(400).json({
         success: false,
@@ -127,7 +132,6 @@ const getApplicants = async (req, res) => {
       });
     }
 
-    // Find the requested job
     const job = await Job.findById(jobId).select("title company recruiterId");
 
     if (!job) {
@@ -137,7 +141,6 @@ const getApplicants = async (req, res) => {
       });
     }
 
-    // Verify that this job belongs to the logged-in recruiter
     if (job.recruiterId?.toString() !== req.user.id.toString()) {
       return res.status(403).json({
         success: false,
@@ -145,13 +148,11 @@ const getApplicants = async (req, res) => {
       });
     }
 
-    // Find all applications for this job
     const applications = await Application.find({ jobId })
       .sort({ createdAt: -1 })
       .populate("userId", "name email")
       .populate("jobId", "title company");
 
-    // Attach resume information to each applicant
     const applicantsWithResume = await Promise.all(
       applications.map(async (application) => {
         if (!application.userId?._id) {
@@ -163,7 +164,9 @@ const getApplicants = async (req, res) => {
 
         const resume = await Resume.findOne({
           userId: application.userId._id,
-        }).select("fileName createdAt");
+        })
+          .sort({ createdAt: -1 })
+          .select("fileName createdAt");
 
         return {
           application,
@@ -189,6 +192,74 @@ const getApplicants = async (req, res) => {
   }
 };
 
+// Update Application Status
+const updateApplicationStatus = async (req, res) => {
+  try {
+    const { applicationId } = req.params;
+    const { status } = req.body;
+
+    // Validate Application ID
+    if (!mongoose.Types.ObjectId.isValid(applicationId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Application ID",
+      });
+    }
+
+    // Validate Status
+    const allowedStatuses = [
+      "Pending",
+      "Under Review",
+      "Shortlisted",
+      "Accepted",
+      "Rejected",
+    ];
+
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid application status",
+      });
+    }
+
+    // Find Application and its Job
+    const application = await Application.findById(applicationId).populate(
+      "jobId",
+      "recruiterId title company",
+    );
+
+    if (!application || !application.jobId) {
+      return res.status(404).json({
+        success: false,
+        message: "Application or associated job not found",
+      });
+    }
+
+    // Verify Job Ownership
+    if (application.jobId.recruiterId?.toString() !== req.user.id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to update this application",
+      });
+    }
+
+    // Update Status
+    application.status = status;
+    await application.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Application status updated successfully",
+      application,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
 // Delete Job
 const deleteJob = async (req, res) => {
   try {
@@ -201,7 +272,6 @@ const deleteJob = async (req, res) => {
       });
     }
 
-    // Only the recruiter who created the job can delete it
     if (job.recruiterId?.toString() !== req.user.id.toString()) {
       return res.status(403).json({
         success: false,
@@ -230,5 +300,6 @@ module.exports = {
   getMyApplications,
   getRecruiterJobs,
   getApplicants,
+  updateApplicationStatus,
   deleteJob,
 };

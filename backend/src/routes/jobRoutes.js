@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 
 const protect = require("../middleware/authMiddleware");
+const recruiterOnly = require("../middleware/recruiterMiddleware");
 
 const {
   createJob,
@@ -10,13 +11,37 @@ const {
   getMyApplications,
   getRecruiterJobs,
   getApplicants,
+  updateApplicationStatus,
   deleteJob,
 } = require("../controllers/jobController");
-router.post("/", protect, createJob);
+
+// Create Job
+router.post("/", protect, recruiterOnly, createJob);
+
+// Get All Jobs
 router.get("/", getJobs);
+
+// Get My Applications
 router.get("/my-applications", protect, getMyApplications);
-router.get("/recruiter-jobs", protect, getRecruiterJobs);
+
+// Get Recruiter's Jobs
+router.get("/recruiter-jobs", protect, recruiterOnly, getRecruiterJobs);
+
+// Apply for Job
 router.post("/apply", protect, applyJob);
-router.get("/applicants/:jobId", protect, getApplicants);
-router.delete("/:id", protect, deleteJob);
+
+// Get Applicants
+router.get("/applicants/:jobId", protect, recruiterOnly, getApplicants);
+
+// Update Application Status
+router.patch(
+  "/applications/:applicationId/status",
+  protect,
+  recruiterOnly,
+  updateApplicationStatus,
+);
+
+// Delete Job
+router.delete("/:id", protect, recruiterOnly, deleteJob);
+
 module.exports = router;
