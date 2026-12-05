@@ -3,10 +3,23 @@ const mongoose = require("mongoose");
 const Application = require("../models/application");
 const Resume = require("../models/resume");
 
+// Escape special characters in search input
+const escapeRegex = (value) => {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
+
 // Create Job
 const createJob = async (req, res) => {
   try {
-    const { title, company, description, salary, location } = req.body;
+    const {
+      title,
+      company,
+      description,
+      salary,
+      location,
+      jobType,
+      experienceLevel,
+    } = req.body;
 
     const job = await Job.create({
       title,
@@ -14,6 +27,8 @@ const createJob = async (req, res) => {
       description,
       salary,
       location,
+      jobType,
+      experienceLevel,
       recruiterId: req.user.id,
     });
 
@@ -30,17 +45,116 @@ const createJob = async (req, res) => {
   }
 };
 
-// Get All Jobs
+// Get All Jobs with Search and Filters
 const getJobs = async (req, res) => {
   try {
-    const jobs = await Job.find();
+    const { search, location, jobType, experienceLevel, minSalary, maxSalary } =
+      req.query;
 
-    res.status(200).json({
+    const filters = {};
+
+    // Search by title, company or description
+    if (search && search.trim()) {
+      const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
+
+      filters.$or = [
+        { title: searchRegex },
+        { company: searchRegex },
+        { description: searchRegex },
+      ];
+    }
+
+    // Filter by location
+    if (location && location.trim()) {
+      filters.location = new RegExp(escapeRegex(location.trim()), "i");
+    }
+
+    // Filter by job type
+    const allowedJobTypes = [
+      "Full-time",
+      "Part-time",
+      "Internship",
+      "Contract",
+    ];
+
+    if (jobType) {
+      if (!allowedJobTypes.includes(jobType)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid job type",
+        });
+      }
+
+      filters.jobType = jobType;
+    }
+
+    // Filter by experience level
+    const allowedExperienceLevels = ["Entry-level", "Mid-level", "Senior"];
+
+    if (experienceLevel) {
+      if (!allowedExperienceLevels.includes(experienceLevel)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid experience level",
+        });
+      }
+
+      filters.experienceLevel = experienceLevel;
+    }
+
+    // Filter by salary range
+    const salaryFilter = {};
+
+    if (minSalary !== undefined && minSalary !== "") {
+      const minimum = Number(minSalary);
+
+      if (!Number.isFinite(minimum) || minimum < 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid minimum salary",
+        });
+      }
+
+      salaryFilter.$gte = minimum;
+    }
+
+    if (maxSalary !== undefined && maxSalary !== "") {
+      const maximum = Number(maxSalary);
+
+      if (!Number.isFinite(maximum) || maximum < 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid maximum salary",
+        });
+      }
+
+      salaryFilter.$lte = maximum;
+    }
+
+    if (
+      salaryFilter.$gte !== undefined &&
+      salaryFilter.$lte !== undefined &&
+      salaryFilter.$gte > salaryFilter.$lte
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Minimum salary cannot exceed maximum salary",
+      });
+    }
+
+    if (Object.keys(salaryFilter).length > 0) {
+      filters.salary = salaryFilter;
+    }
+
+    const jobs = await Job.find(filters).sort({ createdAt: -1 });
+
+    return res.status(200).json({
       success: true,
+      count: jobs.length,
       jobs,
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: error.message,
     });
@@ -198,7 +312,6 @@ const updateApplicationStatus = async (req, res) => {
     const { applicationId } = req.params;
     const { status } = req.body;
 
-    // Validate Application ID
     if (!mongoose.Types.ObjectId.isValid(applicationId)) {
       return res.status(400).json({
         success: false,
@@ -206,7 +319,6 @@ const updateApplicationStatus = async (req, res) => {
       });
     }
 
-    // Validate Status
     const allowedStatuses = [
       "Pending",
       "Under Review",
@@ -222,7 +334,6 @@ const updateApplicationStatus = async (req, res) => {
       });
     }
 
-    // Find Application and its Job
     const application = await Application.findById(applicationId).populate(
       "jobId",
       "recruiterId title company",
@@ -235,7 +346,6 @@ const updateApplicationStatus = async (req, res) => {
       });
     }
 
-    // Verify Job Ownership
     if (application.jobId.recruiterId?.toString() !== req.user.id.toString()) {
       return res.status(403).json({
         success: false,
@@ -243,7 +353,6 @@ const updateApplicationStatus = async (req, res) => {
       });
     }
 
-    // Update Status
     application.status = status;
     await application.save();
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import API from "../services/api";
 
@@ -19,7 +19,16 @@ function Jobs() {
   const [jobs, setJobs] = useState([]);
   const [appliedJobIds, setAppliedJobIds] = useState(new Set());
 
-  const [search, setSearch] = useState("");
+  // Search and filter values
+  const [filters, setFilters] = useState({
+    search: "",
+    location: "",
+    jobType: "",
+    experienceLevel: "",
+    minSalary: "",
+    maxSalary: "",
+  });
+
   const [sortBy, setSortBy] = useState("newest");
 
   const [loading, setLoading] = useState(true);
@@ -30,13 +39,47 @@ function Jobs() {
   const token = localStorage.getItem("token");
   const role = localStorage.getItem("role");
 
-  // Fetch all available jobs
-  const fetchJobs = async () => {
+  // Update individual filter values
+  const handleFilterChange = (e) => {
+    const { name, value } = e.target;
+
+    setFilters((previousFilters) => ({
+      ...previousFilters,
+      [name]: value,
+    }));
+  };
+
+  // Fetch jobs using backend filters
+  const fetchJobs = useCallback(async (currentFilters) => {
     try {
       setLoading(true);
       setError("");
 
-      const res = await API.get("/jobs");
+      const minSalary = currentFilters.minSalary;
+      const maxSalary = currentFilters.maxSalary;
+
+      // Validate salary range before sending request
+      if (
+        minSalary !== "" &&
+        maxSalary !== "" &&
+        Number(minSalary) > Number(maxSalary)
+      ) {
+        setError("Minimum salary cannot exceed maximum salary.");
+        setJobs([]);
+        return;
+      }
+
+      const params = Object.fromEntries(
+        Object.entries(currentFilters)
+          .filter(([, value]) => value !== "")
+          .map(([key, value]) => [
+            key,
+            typeof value === "string" ? value.trim() : value,
+          ])
+          .filter(([, value]) => value !== ""),
+      );
+
+      const res = await API.get("/jobs", { params });
 
       setJobs(Array.isArray(res.data.jobs) ? res.data.jobs : []);
     } catch (err) {
@@ -46,10 +89,19 @@ function Jobs() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // Automatically apply filters after a short delay
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchJobs(filters);
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [filters, fetchJobs]);
 
   // Fetch previously submitted applications
-  const fetchMyApplications = async () => {
+  const fetchMyApplications = useCallback(async () => {
     try {
       const res = await API.get("/jobs/my-applications", {
         headers: {
@@ -65,7 +117,6 @@ function Jobs() {
         .map((application) => {
           const job = application.jobId;
 
-          // Supports both populated and unpopulated job references
           return typeof job === "object" && job !== null ? job._id : job;
         })
         .filter(Boolean)
@@ -81,39 +132,23 @@ function Jobs() {
           "Unable to load your application history. Please refresh the page.",
       });
     }
-  };
+  }, [token]);
 
   useEffect(() => {
-    fetchJobs();
-
     if (token && role !== "recruiter") {
       fetchMyApplications();
     }
-  }, []);
+  }, [token, role, fetchMyApplications]);
 
-  // Search and sorting
+  // Sorting
   const filteredJobs = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
-    const result = jobs.filter((job) => {
-      const searchableText = [
-        job.title,
-        job.company,
-        job.location,
-        job.description,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
-      return searchableText.includes(query);
-    });
-
-    return [...result].sort((a, b) => {
+    return [...jobs].sort((a, b) => {
       const dateA = new Date(a.createdAt || 0).getTime();
       const dateB = new Date(b.createdAt || 0).getTime();
 
-      if (sortBy === "oldest") return dateA - dateB;
+      if (sortBy === "oldest") {
+        return dateA - dateB;
+      }
 
       if (sortBy === "salary-high") {
         return Number(b.salary || 0) - Number(a.salary || 0);
@@ -125,7 +160,22 @@ function Jobs() {
 
       return dateB - dateA;
     });
-  }, [jobs, search, sortBy]);
+  }, [jobs, sortBy]);
+
+  // Reset all filters
+  const resetFilters = () => {
+    setFilters({
+      search: "",
+      location: "",
+      jobType: "",
+      experienceLevel: "",
+      minSalary: "",
+      maxSalary: "",
+    });
+
+    setSortBy("newest");
+    setFeedback(null);
+  };
 
   const formatSalary = (salary) => {
     const amount = Number(salary);
@@ -191,7 +241,6 @@ function Jobs() {
         },
       );
 
-      // Update the button immediately
       setAppliedJobIds((previousIds) => {
         const updatedIds = new Set(previousIds);
         updatedIds.add(String(jobId));
@@ -238,34 +287,137 @@ function Jobs() {
         {/* Search and Filters */}
 
         <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="grid gap-4 md:grid-cols-[1fr_230px]">
-            <div className="relative">
-              <FaSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+          {/* Search */}
 
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search job title, company or location..."
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-4 text-sm text-slate-800 transition focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-100"
-              />
+          <div className="relative">
+            <FaSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+
+            <input
+              type="text"
+              name="search"
+              value={filters.search}
+              onChange={handleFilterChange}
+              placeholder="Search job title, company or description..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-4 text-sm text-slate-800 transition focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-100"
+            />
+          </div>
+
+          {/* Location, Job Type and Experience */}
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Location
+              </label>
+
+              <div className="relative">
+                <FaMapMarkerAlt className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+
+                <input
+                  type="text"
+                  name="location"
+                  value={filters.location}
+                  onChange={handleFilterChange}
+                  placeholder="e.g. Lucknow, Remote"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                />
+              </div>
             </div>
 
-            <div className="relative">
-              <FaFilter className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Job Type
+              </label>
 
               <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-4 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+                name="jobType"
+                value={filters.jobType}
+                onChange={handleFilterChange}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
               >
-                <option value="newest">Newest First</option>
-                <option value="oldest">Oldest First</option>
-                <option value="salary-high">Highest Salary</option>
-                <option value="salary-low">Lowest Salary</option>
+                <option value="">All Job Types</option>
+                <option value="Full-time">Full-time</option>
+                <option value="Part-time">Part-time</option>
+                <option value="Internship">Internship</option>
+                <option value="Contract">Contract</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Experience Level
+              </label>
+
+              <select
+                name="experienceLevel"
+                value={filters.experienceLevel}
+                onChange={handleFilterChange}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+              >
+                <option value="">All Experience Levels</option>
+                <option value="Entry-level">Entry-level</option>
+                <option value="Mid-level">Mid-level</option>
+                <option value="Senior">Senior</option>
               </select>
             </div>
           </div>
+
+          {/* Salary Range */}
+
+          <div className="mt-5">
+            <label className="mb-2 block text-sm font-semibold text-slate-700">
+              Salary Range (Annual INR)
+            </label>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <input
+                type="number"
+                name="minSalary"
+                value={filters.minSalary}
+                onChange={handleFilterChange}
+                placeholder="Minimum Salary"
+                min="0"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+              />
+
+              <input
+                type="number"
+                name="maxSalary"
+                value={filters.maxSalary}
+                onChange={handleFilterChange}
+                placeholder="Maximum Salary"
+                min="0"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+              />
+            </div>
+          </div>
+
+          {/* Sorting */}
+
+          <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Sort By
+              </label>
+
+              <div className="relative">
+                <FaFilter className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                  <option value="salary-high">Highest Salary</option>
+                  <option value="salary-low">Lowest Salary</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Results and Reset */}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <p className="text-sm text-slate-500">
@@ -273,15 +425,11 @@ function Jobs() {
               <span className="font-bold text-slate-900">
                 {filteredJobs.length}
               </span>{" "}
-              of {jobs.length} available jobs
+              matching jobs
             </p>
 
             <button
-              onClick={() => {
-                setSearch("");
-                setSortBy("newest");
-                setFeedback(null);
-              }}
+              onClick={resetFilters}
               className="flex items-center gap-2 text-sm font-semibold text-indigo-600 hover:text-indigo-800"
             >
               <FaRedo />
@@ -312,7 +460,7 @@ function Jobs() {
             <div className="h-12 w-12 animate-spin rounded-full border-4 border-indigo-100 border-t-indigo-600" />
 
             <p className="mt-5 text-sm font-medium text-slate-500">
-              Finding available opportunities...
+              Finding matching opportunities...
             </p>
           </div>
         )}
@@ -324,7 +472,7 @@ function Jobs() {
             <p className="font-semibold text-red-600">{error}</p>
 
             <button
-              onClick={fetchJobs}
+              onClick={() => fetchJobs(filters)}
               className="mt-5 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
             >
               Try Again
@@ -369,7 +517,7 @@ function Jobs() {
                     </div>
                   </div>
 
-                  {/* Description */}
+                  {/* Job Description */}
 
                   <div className="mt-5 flex-1">
                     <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -392,6 +540,16 @@ function Jobs() {
                     <div className="flex items-center gap-3 text-sm font-semibold text-slate-800">
                       <FaMoneyBillWave className="shrink-0 text-emerald-600" />
                       <span>{formatSalary(job.salary)}</span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                        {job.jobType || "Full-time"}
+                      </span>
+
+                      <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
+                        {job.experienceLevel || "Entry-level"}
+                      </span>
                     </div>
 
                     <div className="flex items-center gap-3 text-xs text-slate-400">
@@ -457,16 +615,15 @@ function Jobs() {
             </h2>
 
             <p className="mx-auto mt-2 max-w-md text-sm leading-7 text-slate-500">
-              {jobs.length === 0
-                ? "There are currently no job openings available. Please check again later."
-                : "Try changing your search keywords or resetting your filters."}
+              There are currently no jobs matching your selected filters. Try
+              changing your search criteria.
             </p>
 
             <button
-              onClick={() => setSearch("")}
+              onClick={resetFilters}
               className="mt-6 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
             >
-              Clear Search
+              Clear All Filters
             </button>
           </section>
         )}
