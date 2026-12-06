@@ -12,6 +12,7 @@ const {
   getRecruiterJobs,
   getApplicants,
   updateApplicationStatus,
+  getRecruiterAnalytics,
   deleteJob,
 } = require("../controllers/jobController");
 
@@ -40,7 +41,13 @@ router.patch(
   recruiterOnly,
   updateApplicationStatus,
 );
-
+// Get Recruiter Analytics
+router.get(
+  "/recruiter-analytics",
+  protect,
+  recruiterOnly,
+  getRecruiterAnalytics,
+);
 // Delete Job
 router.delete("/:id", protect, recruiterOnly, deleteJob);
 

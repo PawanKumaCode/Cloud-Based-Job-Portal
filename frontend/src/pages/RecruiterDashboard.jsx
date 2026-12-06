@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+
 import {
   FaPlusCircle,
   FaBriefcase,
@@ -7,9 +9,57 @@ import {
   FaArrowRight,
   FaBullhorn,
   FaBuilding,
+  FaClock,
+  FaEye,
+  FaStar,
+  FaCheckCircle,
+  FaTimesCircle,
+  FaChartBar,
 } from "react-icons/fa";
 
+import API from "../services/api";
+
 function RecruiterDashboard() {
+  const [analytics, setAnalytics] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  // Fetch Recruiter Analytics
+  useEffect(() => {
+    const fetchAnalytics = async () => {
+      try {
+        const token = localStorage.getItem("token");
+
+        if (!token) {
+          throw new Error("Authentication token not found. Please log in.");
+        }
+
+        const response = await API.get("/jobs/recruiter-analytics", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (response.data.success) {
+          setAnalytics(response.data.analytics);
+        } else {
+          throw new Error("Unable to load recruiter analytics.");
+        }
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+            err.message ||
+            "Something went wrong while loading analytics.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchAnalytics();
+  }, []);
+
+  // Existing Dashboard Features
   const features = [
     {
       title: "Create a Job",
@@ -53,6 +103,61 @@ function RecruiterDashboard() {
     },
   ];
 
+  // Analytics Cards
+  const stats = analytics
+    ? [
+        {
+          title: "Total Jobs",
+          value: analytics.totalJobs,
+          icon: FaBriefcase,
+          color: "text-indigo-600",
+          bg: "bg-indigo-50",
+        },
+        {
+          title: "Total Applicants",
+          value: analytics.totalApplications,
+          icon: FaUsers,
+          color: "text-blue-600",
+          bg: "bg-blue-50",
+        },
+        {
+          title: "Pending",
+          value: analytics.pending,
+          icon: FaClock,
+          color: "text-amber-600",
+          bg: "bg-amber-50",
+        },
+        {
+          title: "Under Review",
+          value: analytics.underReview,
+          icon: FaEye,
+          color: "text-purple-600",
+          bg: "bg-purple-50",
+        },
+        {
+          title: "Shortlisted",
+          value: analytics.shortlisted,
+          icon: FaStar,
+          color: "text-emerald-600",
+          bg: "bg-emerald-50",
+        },
+        {
+          title: "Accepted",
+          value: analytics.accepted,
+          icon: FaCheckCircle,
+          color: "text-green-600",
+          bg: "bg-green-50",
+        },
+        {
+          title: "Rejected",
+          value: analytics.rejected,
+          icon: FaTimesCircle,
+          color: "text-rose-600",
+          bg: "bg-rose-50",
+        },
+      ]
+    : [];
+
   return (
     <main className="min-h-screen bg-slate-50">
       <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 lg:py-14">
@@ -88,6 +193,71 @@ function RecruiterDashboard() {
           <div className="pointer-events-none absolute -right-16 -top-20 hidden h-80 w-80 rounded-full border-[45px] border-white/5 lg:block" />
 
           <div className="pointer-events-none absolute -bottom-32 right-40 hidden h-72 w-72 rounded-full bg-white/5 lg:block" />
+        </section>
+
+        {/* Recruiter Analytics */}
+
+        <section className="mt-12">
+          <div className="mb-7">
+            <p className="text-sm font-semibold uppercase tracking-wider text-indigo-600">
+              Performance overview
+            </p>
+
+            <h2 className="mt-2 text-2xl font-bold text-slate-900 sm:text-3xl">
+              Recruitment Analytics
+            </h2>
+
+            <p className="mt-2 text-sm text-slate-500">
+              Track your job postings and candidate applications.
+            </p>
+          </div>
+
+          {loading ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
+              <p className="font-medium text-slate-600">
+                Loading recruitment analytics...
+              </p>
+            </div>
+          ) : error ? (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-6">
+              <p className="font-semibold text-red-700">
+                Unable to load analytics
+              </p>
+
+              <p className="mt-2 text-sm text-red-600">{error}</p>
+            </div>
+          ) : (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {stats.map((stat) => {
+                const Icon = stat.icon;
+
+                return (
+                  <div
+                    key={stat.title}
+                    className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div
+                        className={`flex h-12 w-12 items-center justify-center rounded-xl ${stat.bg}`}
+                      >
+                        <Icon className={`text-xl ${stat.color}`} />
+                      </div>
+
+                      <FaChartBar className="text-xl text-slate-200" />
+                    </div>
+
+                    <p className="mt-6 text-sm font-medium text-slate-500">
+                      {stat.title}
+                    </p>
+
+                    <h3 className="mt-2 text-3xl font-bold text-slate-900">
+                      {stat.value}
+                    </h3>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {/* Dashboard Heading */}

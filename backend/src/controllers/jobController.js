@@ -368,7 +368,70 @@ const updateApplicationStatus = async (req, res) => {
     });
   }
 };
+// Get Recruiter Dashboard Analytics
+const getRecruiterAnalytics = async (req, res) => {
+  try {
+    // Find all jobs posted by the logged-in recruiter
+    const jobs = await Job.find({
+      recruiterId: req.user.id,
+    }).select("_id");
 
+    const jobIds = jobs.map((job) => job._id);
+
+    // Count applications grouped by status
+    const applicationStats = await Application.aggregate([
+      {
+        $match: {
+          jobId: { $in: jobIds },
+        },
+      },
+      {
+        $group: {
+          _id: "$status",
+          count: { $sum: 1 },
+        },
+      },
+    ]);
+
+    // Initialize all status counts
+    const statusCounts = {
+      Pending: 0,
+      "Under Review": 0,
+      Shortlisted: 0,
+      Accepted: 0,
+      Rejected: 0,
+    };
+
+    // Populate actual counts
+    applicationStats.forEach((item) => {
+      statusCounts[item._id] = item.count;
+    });
+
+    // Calculate total applications
+    const totalApplications = Object.values(statusCounts).reduce(
+      (total, count) => total + count,
+      0,
+    );
+
+    return res.status(200).json({
+      success: true,
+      analytics: {
+        totalJobs: jobs.length,
+        totalApplications,
+        pending: statusCounts.Pending,
+        underReview: statusCounts["Under Review"],
+        shortlisted: statusCounts.Shortlisted,
+        accepted: statusCounts.Accepted,
+        rejected: statusCounts.Rejected,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
 // Delete Job
 const deleteJob = async (req, res) => {
   try {
@@ -410,5 +473,6 @@ module.exports = {
   getRecruiterJobs,
   getApplicants,
   updateApplicationStatus,
+  getRecruiterAnalytics,
   deleteJob,
 };
